@@ -5,14 +5,24 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { User, Sparkles } from "lucide-react"
+import { User, Sparkles, Paintbrush, Palette, Gamepad2 } from "lucide-react"
+import { motion, AnimatePresence } from "framer-motion"
 
 interface EnhancedPlayerSetupProps {
   onPlayerReady: (playerName: string) => void
 }
 
+const floatingShapes = [
+  { color: "bg-pink-400", type: "circle" },
+  { color: "bg-yellow-400", type: "square" },
+  { color: "bg-cyan-400", type: "triangle" },
+  { color: "bg-green-400", type: "circle" },
+  { color: "bg-purple-400", type: "square" },
+]
+
 export function EnhancedPlayerSetup({ onPlayerReady }: EnhancedPlayerSetupProps) {
   const [playerName, setPlayerName] = useState("")
+  const [isHovered, setIsHovered] = useState(false)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -22,70 +32,129 @@ export function EnhancedPlayerSetup({ onPlayerReady }: EnhancedPlayerSetupProps)
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-600 via-blue-600 to-cyan-500 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        {/* Floating elements for visual appeal */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute top-1/4 left-1/4 w-4 h-4 bg-white/20 rounded-full animate-pulse"></div>
-          <div className="absolute top-1/3 right-1/3 w-6 h-6 bg-white/10 rounded-full animate-bounce"></div>
-          <div className="absolute bottom-1/4 left-1/3 w-3 h-3 bg-white/15 rounded-full animate-ping"></div>
-        </div>
+    <div className="min-h-screen bg-arcade-pattern flex items-center justify-center p-4 relative overflow-hidden">
+      {/* Playful Floating Elements */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        {[...Array(15)].map((_, i) => {
+          const shape = floatingShapes[i % floatingShapes.length]
+          return (
+            <motion.div
+              key={i}
+              className={`absolute border-4 border-slate-900 shadow-[4px_4px_0_rgba(15,23,42,1)] ${shape.color} ${
+                shape.type === "circle" ? "rounded-full" : shape.type === "triangle" ? "rounded-lg" : "rounded-2xl"
+              }`}
+              style={{
+                width: ((i * 17) % 60) + 40,
+                height: ((i * 17) % 60) + 40,
+                left: `${(i * 23) % 100}%`,
+                top: `${(i * 31) % 100}%`,
+                transform: shape.type === "triangle" ? "rotate(45deg)" : "none",
+              }}
+              animate={{
+                y: [0, ((i * 13) % 100) - 50],
+                rotate: [0, 180, 360],
+              }}
+              transition={{
+                duration: ((i * 7) % 10) + 15,
+                repeat: Infinity,
+                ease: "linear",
+              }}
+            />
+          )
+        })}
+      </div>
 
-        <Card className="bg-white/95 backdrop-blur-sm shadow-2xl border-0 relative overflow-hidden">
-          {/* Decorative gradient */}
-          <div className="absolute inset-0 bg-gradient-to-br from-purple-50 to-blue-50 opacity-50"></div>
-
-          <CardHeader className="text-center pb-6 relative">
-            <div className="w-20 h-20 bg-gradient-to-br from-purple-500 to-blue-500 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg">
-              <span className="text-4xl">🎨</span>
-            </div>
-            <CardTitle className="text-4xl font-bold bg-gradient-to-r from-purple-600 to-blue-600 bg-clip-text text-transparent mb-2">
-              Pictionary Online
-            </CardTitle>
-            <p className="text-gray-600 text-lg">Enter your name to join the fun!</p>
-            <div className="flex items-center justify-center gap-2 mt-2">
-              <Sparkles className="w-4 h-4 text-purple-500" />
-              <span className="text-sm text-purple-600 font-medium">Draw, Guess, Win!</span>
-              <Sparkles className="w-4 h-4 text-purple-500" />
-            </div>
+      <motion.div
+        initial={{ opacity: 0, y: 40, scale: 0.9 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: "spring", stiffness: 200, damping: 20 }}
+        className="w-full max-w-md relative z-10"
+      >
+        <Card className="premium-card">
+          <CardHeader className="text-center pb-2 relative z-10">
+            <motion.div 
+              className="w-28 h-28 bg-yellow-400 rounded-full border-4 border-slate-900 shadow-[6px_6px_0_rgba(15,23,42,1)] flex items-center justify-center mx-auto mb-6 transform -rotate-6"
+              whileHover={{ rotate: 5, scale: 1.1 }}
+              transition={{ type: "spring", stiffness: 300 }}
+            >
+              <Palette className="w-14 h-14 text-slate-900" />
+            </motion.div>
+            
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.2 }}
+            >
+              <CardTitle className="text-6xl font-black tracking-tighter text-white text-outline mb-2">
+                PICTIONARY
+              </CardTitle>
+              <div className="flex items-center justify-center gap-2 mb-4">
+                <span className="neo-badge bg-pink-400 text-white text-[10px] tracking-widest">MULTIPLAYER</span>
+                <span className="neo-badge bg-cyan-400 text-slate-900 text-[10px] tracking-widest">PARTY GAME</span>
+              </div>
+            </motion.div>
           </CardHeader>
 
-          <CardContent className="p-8 relative">
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="space-y-2">
+          <CardContent className="p-8 relative z-10">
+            <form onSubmit={handleSubmit} className="space-y-8">
+              <div className="space-y-3">
                 <label
                   htmlFor="playerName"
-                  className="block text-sm font-semibold text-gray-700 flex items-center gap-2"
+                  className="text-sm font-black text-slate-700 uppercase tracking-widest flex items-center gap-2"
                 >
-                  <User className="w-4 h-4" />
-                  Your Name
+                  <User className="w-5 h-5 text-purple-500" />
+                  Enter Your Name
                 </label>
-                <Input
-                  id="playerName"
-                  value={playerName}
-                  onChange={(e) => setPlayerName(e.target.value)}
-                  placeholder="Enter your awesome name..."
-                  maxLength={20}
-                  className="text-center text-lg py-3 border-2 border-gray-200 focus:border-purple-400 rounded-xl"
-                />
+                <div className="relative group">
+                  <Input
+                    id="playerName"
+                    value={playerName}
+                    onChange={(e) => setPlayerName(e.target.value)}
+                    placeholder="E.g. DaVinci"
+                    maxLength={15}
+                    className="h-16 bg-slate-100 border-4 border-slate-900 text-slate-900 placeholder:text-slate-400 text-center text-2xl font-black rounded-2xl focus-visible:ring-0 focus-visible:border-purple-500 transition-all shadow-[4px_4px_0_rgba(15,23,42,1)]"
+                  />
+                  <AnimatePresence>
+                    {playerName && (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.8 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.8 }}
+                        className="absolute right-4 top-1/2 -translate-y-1/2"
+                      >
+                        <Sparkles className="w-6 h-6 text-yellow-500 animate-pulse" />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
 
-              <Button
-                type="submit"
-                disabled={!playerName.trim()}
-                className="w-full py-4 text-lg font-semibold bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 rounded-xl shadow-lg transition-all duration-200 transform hover:scale-105"
-                size="lg"
-              >
-                🚀 Let's Play!
-              </Button>
+              <motion.div whileHover={{ scale: 1.02 }}>
+                <Button
+                  type="submit"
+                  disabled={!playerName.trim()}
+                  onMouseEnter={() => setIsHovered(true)}
+                  onMouseLeave={() => setIsHovered(false)}
+                  className="w-full h-20 text-3xl btn-primary overflow-hidden"
+                >
+                  <span className="relative z-10 flex items-center justify-center gap-3">
+                    {isHovered ? <Paintbrush className="w-8 h-8 animate-bounce" /> : <Gamepad2 className="w-8 h-8" />}
+                    PLAY NOW!
+                  </span>
+                </Button>
+              </motion.div>
             </form>
 
-            <div className="mt-6 text-center">
-              <p className="text-sm text-gray-500">Join friends online • Draw and guess • Have fun!</p>
+            <div className="mt-8 flex justify-center items-center gap-4 text-slate-400 font-black text-[10px]">
+              <div className="flex items-center gap-1"><Paintbrush className="w-4 h-4"/> DRAW</div>
+              <div className="w-1.5 h-1.5 rounded-full bg-slate-300" />
+              <div className="flex items-center gap-1"><Sparkles className="w-4 h-4"/> GUESS</div>
+              <div className="w-1.5 h-1.5 rounded-full bg-slate-300" />
+              <div className="flex items-center gap-1"><Gamepad2 className="w-4 h-4"/> WIN</div>
             </div>
           </CardContent>
         </Card>
-      </div>
+      </motion.div>
     </div>
   )
 }

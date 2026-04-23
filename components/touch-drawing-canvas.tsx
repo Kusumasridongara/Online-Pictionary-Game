@@ -3,7 +3,8 @@
 import type React from "react"
 import { useRef, useEffect, useState, useCallback } from "react"
 import { Button } from "@/components/ui/button"
-import { RotateCcw } from "lucide-react"
+import { RotateCcw, Eraser, Paintbrush, Minus, Plus } from "lucide-react"
+import { motion, AnimatePresence } from "framer-motion"
 
 interface DrawingPoint {
   x: number
@@ -20,6 +21,7 @@ interface TouchDrawingCanvasProps {
   onDrawingChange?: (points: DrawingPoint[]) => void
   onClearCanvas?: () => void
   gameStartTime?: number | null
+  isSelectingWord?: boolean
 }
 
 export function TouchDrawingCanvas({
@@ -28,11 +30,13 @@ export function TouchDrawingCanvas({
   onDrawingChange,
   onClearCanvas,
   gameStartTime,
+  isSelectingWord = false,
 }: TouchDrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [isDrawing, setIsDrawing] = useState(false)
-  const [currentColor, setCurrentColor] = useState("#000000")
-  const [brushSize, setBrushSize] = useState(4)
+  const [currentColor, setCurrentColor] = useState("#000000") // Default to black for neo-brutalism
+  const [brushSize, setBrushSize] = useState(6) // Thicker default brush
+  const [isEraser, setIsEraser] = useState(false)
   const [localDrawingPoints, setLocalDrawingPoints] = useState<DrawingPoint[]>([])
   const [showWatchMessage, setShowWatchMessage] = useState(true)
 
@@ -53,25 +57,24 @@ export function TouchDrawingCanvas({
     }
   }, [gameStartTime])
 
-  // Get coordinates from mouse or touch event
   const getCoordinates = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     const canvas = canvasRef.current
     if (!canvas) return { x: 0, y: 0 }
 
     const rect = canvas.getBoundingClientRect()
+    const scaleX = canvas.width / rect.width
+    const scaleY = canvas.height / rect.height
 
     if ("touches" in e) {
-      // Touch event
       const touch = e.touches[0] || e.changedTouches[0]
       return {
-        x: touch.clientX - rect.left,
-        y: touch.clientY - rect.top,
+        x: (touch.clientX - rect.left) * scaleX,
+        y: (touch.clientY - rect.top) * scaleY,
       }
     } else {
-      // Mouse event
       return {
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
+        x: (e.clientX - rect.left) * scaleX,
+        y: (e.clientY - rect.top) * scaleY,
       }
     }
   }, [])
@@ -79,8 +82,6 @@ export function TouchDrawingCanvas({
   const startDrawing = useCallback(
     (e: React.MouseEvent | React.TouchEvent) => {
       if (!isDrawer) return
-
-      // Prevent default touch behavior (scrolling, zooming)
       e.preventDefault()
 
       setIsDrawing(true)
@@ -90,21 +91,19 @@ export function TouchDrawingCanvas({
         x,
         y,
         isDrawing: true,
-        color: currentColor,
+        color: isEraser ? "#FFFFFF" : currentColor,
         size: brushSize,
         timestamp: Date.now(),
       }
 
       setLocalDrawingPoints((prev) => [...prev, newPoint])
     },
-    [isDrawer, currentColor, brushSize, getCoordinates],
+    [isDrawer, currentColor, brushSize, getCoordinates, isEraser],
   )
 
   const draw = useCallback(
     (e: React.MouseEvent | React.TouchEvent) => {
       if (!isDrawing || !isDrawer) return
-
-      // Prevent default touch behavior
       e.preventDefault()
 
       const { x, y } = getCoordinates(e)
@@ -113,30 +112,28 @@ export function TouchDrawingCanvas({
         x,
         y,
         isDrawing: true,
-        color: currentColor,
+        color: isEraser ? "#FFFFFF" : currentColor,
         size: brushSize,
         timestamp: Date.now(),
       }
 
       setLocalDrawingPoints((prev) => [...prev, newPoint])
     },
-    [isDrawing, isDrawer, currentColor, brushSize, getCoordinates],
+    [isDrawing, isDrawer, currentColor, brushSize, getCoordinates, isEraser],
   )
 
   const stopDrawing = useCallback(
     (e?: React.MouseEvent | React.TouchEvent) => {
       if (!isDrawer) return
-
-      // Prevent default touch behavior
       if (e) e.preventDefault()
 
       setIsDrawing(false)
       setLocalDrawingPoints((prev) => [
         ...prev,
-        { x: 0, y: 0, isDrawing: false, color: currentColor, size: brushSize, timestamp: Date.now() },
+        { x: 0, y: 0, isDrawing: false, color: isEraser ? "#FFFFFF" : currentColor, size: brushSize, timestamp: Date.now() },
       ])
     },
-    [isDrawer, currentColor, brushSize],
+    [isDrawer, currentColor, brushSize, isEraser],
   )
 
   const clearCanvas = useCallback(() => {
@@ -145,11 +142,23 @@ export function TouchDrawingCanvas({
     onClearCanvas?.()
   }, [isDrawer, onClearCanvas])
 
+  const latestPointsRef = useRef(localDrawingPoints);
+  const lastSentLengthRef = useRef(0);
+
   useEffect(() => {
-    if (isDrawer && localDrawingPoints.length > 0) {
-      onDrawingChange?.(localDrawingPoints)
-    }
-  }, [localDrawingPoints, isDrawer, onDrawingChange])
+    latestPointsRef.current = localDrawingPoints;
+  }, [localDrawingPoints]);
+
+  useEffect(() => {
+    if (!isDrawer) return;
+    const interval = setInterval(() => {
+      if (latestPointsRef.current.length > lastSentLengthRef.current) {
+        onDrawingChange?.(latestPointsRef.current);
+        lastSentLengthRef.current = latestPointsRef.current.length;
+      }
+    }, 150); // Throttle drawing updates to ~6 times per second to prevent network flooding
+    return () => clearInterval(interval);
+  }, [isDrawer, onDrawingChange]);
 
   const activeDrawingData = isDrawer ? localDrawingPoints : drawingData
 
@@ -160,22 +169,29 @@ export function TouchDrawingCanvas({
     if (!ctx) return
 
     ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.lineCap = "round"
+    ctx.lineJoin = "round"
 
-    let lastPoint: DrawingPoint | null = null
-
-    activeDrawingData.forEach((point) => {
-      if (point.isDrawing && lastPoint && lastPoint.isDrawing) {
-        ctx.beginPath()
-        ctx.moveTo(lastPoint.x, lastPoint.y)
-        ctx.lineTo(point.x, point.y)
-        ctx.strokeStyle = point.color
-        ctx.lineWidth = point.size
-        ctx.lineCap = "round"
-        ctx.lineJoin = "round"
-        ctx.stroke()
+    for (let i = 0; i < activeDrawingData.length; i++) {
+      const point = activeDrawingData[i]
+      const lastPoint = i > 0 ? activeDrawingData[i - 1] : null
+      
+      if (point.isDrawing) {
+        if (lastPoint && lastPoint.isDrawing) {
+          ctx.beginPath()
+          ctx.strokeStyle = point.color
+          ctx.lineWidth = point.size
+          ctx.moveTo(lastPoint.x, lastPoint.y)
+          ctx.lineTo(point.x, point.y)
+          ctx.stroke()
+        } else {
+          ctx.beginPath()
+          ctx.fillStyle = point.color
+          ctx.arc(point.x, point.y, point.size / 2, 0, Math.PI * 2)
+          ctx.fill()
+        }
       }
-      lastPoint = point.isDrawing ? point : null
-    })
+    }
   }, [activeDrawingData])
 
   useEffect(() => {
@@ -184,136 +200,134 @@ export function TouchDrawingCanvas({
     }
   }, [drawingData])
 
-  // Prevent context menu on long press (mobile)
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-
-    const preventContextMenu = (e: Event) => {
-      e.preventDefault()
-    }
-
-    canvas.addEventListener("contextmenu", preventContextMenu)
-    return () => canvas.removeEventListener("contextmenu", preventContextMenu)
-  }, [])
-
   const colors = [
-    "#000000",
-    "#FF0000",
-    "#00FF00",
-    "#0000FF",
-    "#FFFF00",
-    "#FF00FF",
-    "#00FFFF",
-    "#FFA500",
-    "#800080",
-    "#FFC0CB",
-    "#A52A2A",
-    "#808080",
+    "#000000", "#57534E", "#EF4444", "#F97316", "#EAB308", 
+    "#22C55E", "#06B6D4", "#3B82F6", "#8B5CF6", "#D946EF",
+    "#F43F5E", "#A8A29E"
   ]
 
   return (
-    <div className="flex flex-col items-center space-y-2 w-full h-full">
-      {/* Canvas */}
-      <div className="relative flex-1 flex items-center justify-center">
+    <div className="flex flex-col items-center w-full h-full gap-4">
+      <div className="relative w-full flex-1 min-h-[250px] bg-white rounded-3xl overflow-hidden shadow-[8px_8px_0_rgba(15,23,42,1)] border-4 border-slate-900 group">
         <canvas
           ref={canvasRef}
-          width={400} // Optimized for compact viewport
-          height={250} // Optimized for compact viewport
-          className={`border-2 border-gray-300 rounded-xl bg-white shadow-lg touch-none ${
-            isDrawer ? "cursor-crosshair" : "cursor-not-allowed"
+          width={800} 
+          height={600}
+          className={`w-full h-full object-fill touch-none ${
+            isDrawer ? (isEraser ? "cursor-cell" : "cursor-crosshair") : "cursor-not-allowed"
           }`}
-          style={{
-            touchAction: "none", // Prevent scrolling/zooming on touch
-            maxWidth: "100%",
-            maxHeight: "100%",
-          }}
-          // Mouse events
           onMouseDown={startDrawing}
           onMouseMove={draw}
           onMouseUp={stopDrawing}
           onMouseLeave={stopDrawing}
-          // Touch events
           onTouchStart={startDrawing}
           onTouchMove={draw}
           onTouchEnd={stopDrawing}
-          onTouchCancel={stopDrawing}
         />
-        {!isDrawer && showWatchMessage && (
-          <div className="absolute inset-0 bg-black/5 rounded-xl flex items-center justify-center pointer-events-none">
-            <div className="bg-white/90 px-3 py-2 rounded-lg shadow-lg animate-pulse">
-              <p className="text-gray-700 font-medium text-sm">👀 Watch and guess!</p>
-            </div>
-          </div>
-        )}
+        
+        <AnimatePresence>
+          {!isDrawer && !isSelectingWord && showWatchMessage && (
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-slate-900/30 flex items-center justify-center pointer-events-none"
+            >
+              <div className="bg-yellow-400 border-4 border-slate-900 px-6 py-4 rounded-3xl shadow-[4px_4px_0_rgba(15,23,42,1)] flex items-center gap-4">
+                <div className="w-3 h-3 bg-red-500 border-2 border-slate-900 rounded-full animate-ping" />
+                <p className="text-slate-900 font-black uppercase tracking-widest text-lg">Waiting for the artist...</p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
-      {/* Drawing Tools - Ultra Compact */}
       {isDrawer && (
-        <div className="bg-white rounded-lg p-1 shadow-lg border border-gray-100 w-full max-w-md">
-          <div className="space-y-1">
-            {/* Color Palette */}
-            <div className="text-center">
-              <div className="flex flex-wrap justify-center gap-1">
-                {colors.map((color) => (
-                  <button
-                    key={color}
-                    className={`w-4 h-4 rounded-full border-2 transition-all hover:scale-110 touch-manipulation ${
-                      currentColor === color
-                        ? "border-gray-800 shadow-lg scale-110"
-                        : "border-gray-300 hover:border-gray-500"
-                    }`}
-                    style={{ backgroundColor: color }}
-                    onClick={() => setCurrentColor(color)}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {/* Brush Size and Clear Button */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1">
-                <span className="text-xs text-gray-600">Size:</span>
-                <input
-                  type="range"
-                  min="2"
-                  max="20"
-                  value={brushSize}
-                  onChange={(e) => setBrushSize(Number(e.target.value))}
-                  className="w-12 accent-blue-500"
-                />
-                <div
-                  className="w-3 h-3 rounded-full border border-gray-300 flex items-center justify-center"
-                  style={{ backgroundColor: currentColor }}
-                >
-                  <div
-                    className="rounded-full bg-current"
-                    style={{
-                      width: `${Math.min(brushSize / 3, 8)}px`,
-                      height: `${Math.min(brushSize / 3, 8)}px`,
-                    }}
-                  />
-                </div>
-              </div>
-
-              <Button
-                onClick={clearCanvas}
-                variant="outline"
-                size="sm"
-                className="gap-1 text-xs touch-manipulation h-6"
-              >
-                <RotateCcw className="w-2 h-2" />
-                Clear
-              </Button>
-            </div>
+        <motion.div 
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          className="bg-white border-4 border-slate-900 shadow-[4px_4px_0_rgba(15,23,42,1)] p-2 rounded-2xl w-full flex flex-wrap items-center justify-between gap-2 z-10 shrink-0"
+        >
+          <div className="flex items-center gap-1 bg-slate-100 border-2 border-slate-200 p-1 rounded-xl">
+            <Button
+              onClick={() => setIsEraser(false)}
+              variant="ghost"
+              className={`w-10 h-10 p-0 rounded-lg transition-all ${!isEraser ? "bg-cyan-400 border-2 border-slate-900 shadow-[inset_0_-2px_4px_rgba(0,0,0,0.2)] text-slate-900 hover:bg-cyan-300" : "text-slate-500 hover:bg-slate-200"}`}
+            >
+              <Paintbrush className="w-5 h-5" />
+            </Button>
+            <Button
+              onClick={() => setIsEraser(true)}
+              variant="ghost"
+              className={`w-10 h-10 p-0 rounded-lg transition-all ${isEraser ? "bg-pink-400 border-2 border-slate-900 shadow-[inset_0_-2px_4px_rgba(0,0,0,0.2)] text-white hover:bg-pink-300" : "text-slate-500 hover:bg-slate-200"}`}
+            >
+              <Eraser className="w-5 h-5" />
+            </Button>
           </div>
-        </div>
+
+          <div className="flex flex-wrap gap-1 md:gap-2 justify-center">
+            {colors.map((color) => (
+              <motion.button
+                key={color}
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.9 }}
+                className={`w-6 h-6 md:w-8 md:h-8 rounded-full transition-all ${
+                  currentColor === color && !isEraser
+                    ? "border-2 md:border-4 border-slate-900 scale-110 shadow-[2px_2px_0_rgba(15,23,42,1)]"
+                    : "border-2 md:border-4 border-transparent hover:border-slate-300 shadow-sm"
+                }`}
+                style={{ backgroundColor: color }}
+                onClick={() => {
+                  setCurrentColor(color)
+                  setIsEraser(false)
+                }}
+              />
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 bg-slate-100 border-2 border-slate-200 px-2 py-1 rounded-xl">
+             <div className="flex items-center gap-1">
+               <Button 
+                variant="ghost" 
+                size="sm" 
+                className="w-8 h-8 p-0 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded-lg"
+                onClick={() => setBrushSize(Math.max(2, brushSize - 2))}
+               >
+                 <Minus className="w-4 h-4" />
+               </Button>
+               <div className="w-6 text-center text-slate-900 font-black text-xs">{brushSize}</div>
+               <Button 
+                variant="ghost" 
+                size="sm" 
+                className="w-8 h-8 p-0 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded-lg"
+                onClick={() => setBrushSize(Math.min(50, brushSize + 2))}
+               >
+                 <Plus className="w-4 h-4" />
+               </Button>
+             </div>
+             <div className="w-[2px] h-6 bg-slate-300 rounded-full" />
+             <Button
+                onClick={clearCanvas}
+                variant="ghost"
+                className="text-red-500 hover:text-red-600 hover:bg-red-100 font-black gap-1 h-8 px-2 rounded-lg text-xs"
+              >
+                <RotateCcw className="w-4 h-4" />
+                CLEAR
+              </Button>
+          </div>
+        </motion.div>
       )}
 
-      {!isDrawer && !showWatchMessage && (
-        <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-2 text-center">
-          <p className="text-blue-800 font-medium text-xs">🎯 Type your guess in the chat!</p>
-        </div>
+      {!isDrawer && !isSelectingWord && !showWatchMessage && (
+        <motion.div 
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-pink-400 border-4 border-slate-900 rounded-2xl px-8 py-4 shadow-[4px_4px_0_rgba(15,23,42,1)] z-10"
+        >
+          <p className="text-white text-outline font-black text-sm tracking-widest text-center uppercase">
+            Guess what is being drawn in the chat!
+          </p>
+        </motion.div>
       )}
     </div>
   )

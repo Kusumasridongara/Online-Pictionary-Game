@@ -251,3 +251,38 @@ export async function updatePlayerStatus(roomId: string, playerId: string) {
     return { success: false, error: "Failed to update status" }
   }
 }
+
+export async function switchTeam(roomId: string, playerId: string, targetTeamId: "A" | "B") {
+  try {
+    const room = getRoom(roomId)
+    if (!room) {
+      return { success: false, error: "Room not found" }
+    }
+
+    if (room.gameState.phase !== "waiting") {
+      return { success: false, error: "Cannot switch teams during active game" }
+    }
+
+    const playerIndex = room.players.findIndex(p => p.id === playerId)
+    if (playerIndex === -1) {
+      return { success: false, error: "Player not found" }
+    }
+
+    const updatedPlayers = [...room.players]
+    updatedPlayers[playerIndex] = { ...updatedPlayers[playerIndex], team: targetTeamId }
+
+    const updatedTeams = room.teams.map((team) => ({
+      ...team,
+      players: updatedPlayers.filter((p) => p.team === team.id),
+    }))
+
+    const updatedRoom = updateRoom(roomId, {
+      players: updatedPlayers,
+      teams: updatedTeams,
+    })
+
+    return { success: true, room: updatedRoom }
+  } catch (error) {
+    return { success: false, error: "Failed to switch team" }
+  }
+}

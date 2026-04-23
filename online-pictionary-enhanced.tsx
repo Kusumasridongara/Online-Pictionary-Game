@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import { EnhancedPlayerSetup } from "./components/enhanced-player-setup"
 import { EnhancedRoomLobby } from "./components/enhanced-room-lobby"
 import { FixedLayoutGameRoom } from "./components/fixed-layout-game-room"
+import { motion, AnimatePresence } from "framer-motion"
 
 type GamePhase = "setup" | "lobby" | "room"
 
@@ -24,7 +25,7 @@ export default function OnlinePictionaryEnhanced() {
       localStorage.setItem("pictionary-player-id", newPlayerId)
     }
 
-    // Check if player was in a room (but don't auto-rejoin to allow name changes)
+    // Check if player was in a room
     const savedPlayerName = localStorage.getItem("pictionary-player-name")
     if (savedPlayerName) {
       setPlayerName(savedPlayerName)
@@ -47,7 +48,6 @@ export default function OnlinePictionaryEnhanced() {
   const handleLeaveRoom = () => {
     setCurrentRoomId("")
     localStorage.removeItem("pictionary-room-id")
-    // Go back to setup to allow name change
     setGamePhase("setup")
     setPlayerName("")
     localStorage.removeItem("pictionary-player-name")
@@ -59,25 +59,51 @@ export default function OnlinePictionaryEnhanced() {
     setGamePhase("lobby")
   }
 
-  if (gamePhase === "setup") {
-    return <EnhancedPlayerSetup onPlayerReady={handlePlayerReady} />
-  }
+  return (
+    <main className="bg-deep-space min-h-screen">
+      <AnimatePresence mode="wait">
+        {gamePhase === "setup" && (
+          <motion.div
+            key="setup"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.5 }}
+          >
+            <EnhancedPlayerSetup onPlayerReady={handlePlayerReady} />
+          </motion.div>
+        )}
 
-  if (gamePhase === "lobby") {
-    return <EnhancedRoomLobby playerId={playerId} playerName={playerName} onJoinRoom={handleJoinRoom} />
-  }
+        {gamePhase === "lobby" && (
+          <motion.div
+            key="lobby"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.5 }}
+          >
+            <EnhancedRoomLobby playerId={playerId} playerName={playerName} onJoinRoom={handleJoinRoom} />
+          </motion.div>
+        )}
 
-  if (gamePhase === "room" && currentRoomId) {
-    return (
-      <FixedLayoutGameRoom
-        roomId={currentRoomId}
-        playerId={playerId}
-        playerName={playerName}
-        onLeaveRoom={handleLeaveRoom}
-        onBackToLobby={handleBackToLobby}
-      />
-    )
-  }
-
-  return null
+        {gamePhase === "room" && currentRoomId && (
+          <motion.div
+            key="room"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.5 }}
+          >
+            <FixedLayoutGameRoom
+              roomId={currentRoomId}
+              playerId={playerId}
+              playerName={playerName}
+              onLeaveRoom={handleLeaveRoom}
+              onBackToLobby={handleBackToLobby}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </main>
+  )
 }
